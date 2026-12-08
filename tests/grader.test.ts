@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-// Swap the real model call for a fake reply so tests don't need an API key.
-vi.mock("ai", () => ({
+// Keep the rest of the "ai" library real (model.ts needs wrapLanguageModel).
+vi.mock("ai", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("ai")>()),
   generateText: vi.fn(async () => ({ text: "3 - covers hashing but not collisions." })),
 }));
 
