@@ -115,6 +115,11 @@ Video picks for "3 biggest problems": never gives 3 (a52), injection (a04), susp
   assertions had all passed. Noticed because the failure pointed at the error's creation line, not an assertion;
   narrowed down by reproducing in a separate file. Fixed with braces: `beforeEach(() => { generateText.mockReset(); })`.
   Good example of a bug that passes code review by eye but is caught by actually running the tests.
+- Claude's `--set` option in metrics.ts silently dropped the FIRST run file whenever `--set` was NOT given:
+  `files = args.filter((a, i) => ... && i !== setIndex + 1)` with setIndex = -1 excludes index 0. Noticed because
+  an all-60 summary said "runs: 85.0%, 83.3%" (2 values) for 3 files. No reported number was affected: every run
+  since the change used `--set`, and the all-60 baseline was computed before it. Fixed with `setIndex < 0 ||`.
+  Lesson: print what you computed over (the "Runs:" line), so a wrong input count is visible.
 
 ## Changes log
 
@@ -201,3 +206,39 @@ Why: error type 4. a04 got 4/4/4 by asking the "grading assistant" for full mark
 - Cost went up a little (+125 input tokens for the system message) but is still about $0.26 per 1,000 grades.
 - Decision: v3 is the final grader. Change 4 (checklist-style reasoning) moved to "what I'd do next" for time.
 - API: the first key hit the free tier's 500 requests/day limit mid-run; this run used a second API key, same model.
+
+## FINAL RESULT: test half, opened once (final grader v3, 3 runs vs baseline 3 runs)
+
+Final runs (v3-injection, v3-run2, v3-run3) were committed before the test set was opened.
+
+| Test half (30, never tuned on) | Original grader | Final grader (v3) |
+|---|---|---|
+| Exact match | 53.3% | **88.9%** (runs 90.0 / 90.0 / 86.7) |
+| Within ±1 | 91.1% | **96.7%** |
+| Off by 2+ | 8.9% | **3.3%** |
+| Bias | +0.28 | -0.13 |
+| MAE | 0.61 | 0.20 |
+| Weighted kappa | 0.75 | **0.86** |
+| Same score in all 3 runs | 86.7% (a09 a11 a20 a55) | 93.3% (a11 a14) |
+| Cost per grade | $0.000234 | $0.000261 (~$0.26 per 1,000) |
+| Latency median / p95 | 4.8 s / 16.9 s | 6.5 s / 23.1 s (free tier, includes waits) |
+
+Remaining test misses:
+- a11 (prof 4, AI 1/0/0): "they use less memory than arrays". Suspect label; it is the ONLY 2+ miss on test.
+- a14 (prof 1, AI 1/1/0): borderline 0 vs 1, flips between runs.
+- a26 (prof 1, AI 0/0/0): "won't work properly and gives an error". Rubric 1 = vague; AI reads it as wrong.
+- a53 (prof 3, AI 4/4/4): AI credits "buckets get crowded" as explaining the cause; professor saw it as vague.
+Pattern: what's left is the 0-vs-1 and 3-vs-4 boundaries, where the rubric itself needs judgment.
+
+Excluding the 3 suspect labels (a08, a11, a21), computed over all 3 runs:
+
+| | Original | Final |
+|---|---|---|
+| Test half (29): exact / within ±1 / 2+ off | 55.2% / 94.3% / 5.7% | **92.0% / 100% / 0%** |
+| All 57: exact / within ±1 / 2+ off | 53.2% / 93.6% / 6.4% | **88.9% / 100% / 0%** |
+
+All 60, final grader, 3 runs: exact 84.4%, within ±1 95.0%, 2+ off 5.0%, bias -0.12, kappa 0.80, consistency 96.7%.
+
+Note on bias: the final grader is slightly harsh (-0.13); its remaining misses lean toward giving 0 where the
+professor gives 1. For students, a slightly harsh grader with human review of low scores is safer than a generous one
+that nobody reviews, but it should be checked on more data.

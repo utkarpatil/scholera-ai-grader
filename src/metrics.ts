@@ -26,7 +26,7 @@ const args = process.argv.slice(2);
 const showErrors = args.includes("--errors");
 const setIndex = args.indexOf("--set");
 const set = setIndex >= 0 ? args[setIndex + 1] : "all"; // "tune", "test" or "all"
-const files = args.filter((a, i) => !a.startsWith("--") && i !== setIndex + 1);
+const files = args.filter((a, i) => !a.startsWith("--") && (setIndex < 0 || i !== setIndex + 1));
 if (files.length === 0 || !["tune", "test", "all"].includes(set)) {
   console.log("Usage: npm run metrics -- runs/<file>.json [more files] [--set tune|test] [--errors]");
   process.exit(1);
