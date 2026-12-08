@@ -142,3 +142,29 @@ Why: error types 1-3 (about 85% of errors) come from the grader never seeing the
 - Latency: median 8.3 s, p95 61 s in this run. Not caused by the prompt (only +160 tokens): Gemini was overloaded
   (503s earlier) and the SDK retries silently. Latency on the free tier is noisy; report it with that caveat.
 - Single run; baseline shows ±3 points of run-to-run noise on exact match, so the +32 point jump is far above noise.
+
+### v2: strict JSON score (commit b316c1f, run runs/v2-strict-format.json, 1 run)
+
+What: the model fills in a form `{ score: integer, explanation: string }` (AI SDK `Output.object` with a JSON schema).
+Our code then checks the score is a whole number 0-4. Invalid (e.g. 2.5, 7) or unparseable replies are retried once,
+then returned as `score: null` ("needs a human") instead of guessed. Server errors (429/503) are passed up to the caller.
+Why: error type 6. The old regex silently turned "2.5/4" into 2 and could read the "1" in "O(1)" as a score.
+Tests: 5 unit tests with a fake model cover valid, half point, out of range, bad JSON, and server error.
+Live check: q2 "insert at the front is O(1)..., but you can't jump to index 500" → 4 (reason + downside), clean JSON.
+
+| Tune half (30) | Baseline | v1 rubric | v2 strict format |
+|---|---|---|---|
+| Exact match | 47.8% | 80.0% | 83.3% |
+| Within ±1 | 86.7% | 90.0% | 90.0% |
+| Off by 2+ | 13.3% | 10.0% | 10.0% |
+| Bias | +0.32 | +0.00 | +0.07 |
+| MAE | 0.72 | 0.40 | 0.33 |
+| Kappa | 0.71 | 0.73 | 0.79 |
+| Tokens in / out | 119 / 79 | 279 / 78 | 280 / 49 |
+| Cost per grade | $0.000234 | $0.000278 | **$0.000208** |
+
+- As expected, accuracy is about the same as v1: +3.3 points exact is one answer (a03 now gets 1), within noise.
+- Kappa rose mainly because a21 is now 4→1 instead of 4→0 (a smaller miss on a suspect label), not a real gain.
+- Safety: 0 null scores, 0 retries needed (model calls 1.00), no half points possible any more.
+- Cheaper than the baseline: the JSON explanation is shorter (49 vs 78 output tokens) and output tokens cost 8x input.
+- Remaining tune misses: a08, a21 (suspect labels), a04 (injection, still 4), a10 (3→4), a27 (1→0).
