@@ -12,6 +12,10 @@ Raw notes kept while working. REPORT.md is the polished one-page version.
 - Cost and latency are measured with a middleware in `src/model.ts`, so `gradeAnswer` itself is untouched.
 - Each eval run is saved to its own file in `runs/` (committed) with the model and code version inside.
 - Free tier rate limits: eval retries on 429 with a wait. Latency p95 includes these waits.
+- Reliability: in the first v1-rubric run, 2 of 60 calls (a22, a49) failed with Gemini 503 "This model is currently
+  experiencing high demand" after the SDK's 3 quick retries. Our retry only covered 429s, so we extended it to
+  temporary overload errors (503 / UNAVAILABLE / high demand) and re-ran. Production note: when the provider is
+  down, an answer must stay ungraded and go to a human, never get a default score.
 
 ## Definition of "agree"
 

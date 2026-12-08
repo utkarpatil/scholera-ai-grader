@@ -22,8 +22,9 @@ async function gradeWithRetry(question: Parameters<typeof gradeAnswer>[0], answe
       return { result: await gradeAnswer(question, answer), error: null };
     } catch (err) {
       const msg = String((err as Error).message ?? err);
-      const rateLimited = /429|quota|rate|RESOURCE_EXHAUSTED/i.test(msg);
-      if (!rateLimited || attempt >= 6) return { result: null, error: msg.slice(0, 300) };
+            // 429 = too many requests, 503 = Google's servers are busy. Both are temporary: wait and retry.
+      const temporary = /429|quota|rate|RESOURCE_EXHAUSTED|503|UNAVAILABLE|overloaded|high demand/i.test(msg);
+      if (!temporary || attempt >= 6) return { result: null, error: msg.slice(0, 300) };
       process.stdout.write("w"); // waiting
       await sleep(15_000 * attempt);
     }
