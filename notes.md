@@ -104,6 +104,12 @@ Video picks for "3 biggest problems": never gives 3 (a52), injection (a04), susp
   `tests/grader.test.ts` mocked the whole `ai` module with only `generateText`, so `wrapLanguageModel` was undefined.
   Caught by running `npm test` before committing. Fixed by mocking only `generateText` and keeping the rest real
   (`importOriginal`).
+- While writing Change 2's tests, Claude wrote `beforeEach(() => generateText.mockReset())`. `mockReset()` returns
+  the mock, and Vitest treats a function returned from beforeEach as a cleanup step to run after each test, so
+  after the "server error" test Vitest called the fake model again and the 503 error failed a test whose
+  assertions had all passed. Noticed because the failure pointed at the error's creation line, not an assertion;
+  narrowed down by reproducing in a separate file. Fixed with braces: `beforeEach(() => { generateText.mockReset(); })`.
+  Good example of a bug that passes code review by eye but is caught by actually running the tests.
 
 ## Changes log
 

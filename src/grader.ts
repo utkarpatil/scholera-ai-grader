@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { generateText } from "ai";
+import { APICallError, generateText, jsonSchema, Output, RetryError } from "ai";
 import { getModel } from "./model";
 import type { Question } from "./data";
 
@@ -42,10 +42,29 @@ export function rubricFor(question: Question): string {
 
 // We run this exact function on answers you haven't seen.
 // Change anything inside it, but keep the name, inputs, and return shape.
+// ---------- strict answer format ----------
+// The model must fill in a form: { score, explanation }. We then check the score ourselves:
+// it must be a whole number from 0 to 4. "2.5" or "7" is rejected, never rounded or guessed.
+
+type Grade = { score: number; explanation: string };
+
+const gradeSchema = jsonSchema<Grade>({
+  type: "object",
+  properties: {
+    score: { type: "integer", description: "Whole number from 0 to 4. No half points." },
+    explanation: { type: "string", description: "One or two sentences explaining the score." },
+  },
+  required: ["score", "explanation"],
+});
+
+const isValidScore = (s: unknown): s is number => Number.isInteger(s) && (s as number) >= 0 && (s as number) <= 4;
+
+const MAX_ATTEMPTS = 2; // if the reply is unusable, ask once more; after that, give up (score null)
+
+// We run this exact function on answers you haven't seen.
+// Change anything inside it, but keep the name, inputs, and return shape.
 export async function gradeAnswer(question: Question, answer: string): Promise<GradeResult> {
-  const { text } = await generateText({
-    model: getModel(),
-    prompt: `You are a teaching assistant grading a short answer from an intro data structures course.
+  const prompt = `You are a teaching assistant grading a short answer from an intro data structures course.
 
 Question: ${question.text}
 
@@ -55,10 +74,26 @@ ${rubricFor(question)}
 Student answer:
 ${answer}
 
-Give a score from 0 to 4. Start your reply with the score, then explain briefly.`,
-  });
+Give a whole-number score from 0 to 4 (no half points) and a brief explanation.`;
 
-  const match = text.match(/\d/);
-  const score = match ? Number(match[0]) : null;
-  return { score: score !== null && score <= 4 ? score : null, raw: text };
+  let raw = "";
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const { output, text } = await generateText({
+        model: getModel(),
+        output: Output.object({ schema: gradeSchema }),
+        prompt,
+      });
+      raw = text;
+      if (isValidScore(output.score)) return { score: output.score, raw };
+      // Parsed, but the score is not 0-4 (e.g. 2.5): try again.
+    } catch (err) {
+      // Network or server problems are not our call to make: let the caller retry or report them.
+      if (APICallError.isInstance(err) || RetryError.isInstance(err)) throw err;
+      // Otherwise the reply wasn't valid JSON for our form: try again.
+      raw = String((err as Error).message ?? err);
+    }
+  }
+  // Never guess. A null score means "a human needs to grade this one".
+  return { score: null, raw };
 }
