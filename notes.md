@@ -108,3 +108,31 @@ Video picks for "3 biggest problems": never gives 3 (a52), injection (a04), susp
 ## Changes log
 
 (one entry per grader change: what, why, tune numbers before/after)
+
+### v1: full rubric (commit 2d7e7f0, run runs/v1-rubric.json, 1 run)
+
+What: the grader now reads data/rubric.md and puts the full 0-4 level definitions for the question into the prompt
+(matched by question text; unknown questions fall back to rubricSummary). Output format and parser unchanged.
+Why: error types 1-3 (about 85% of errors) come from the grader never seeing the level definitions.
+
+| Tune half (30) | Baseline (3-run avg) | v1 rubric |
+|---|---|---|
+| Exact match | 47.8% | **80.0%** |
+| Within ±1 | 86.7% | 90.0% |
+| Off by 2+ | 13.3% | 10.0% |
+| Bias | +0.32 | **+0.00** |
+| MAE | 0.72 | 0.40 |
+| Kappa | 0.71 | 0.73 |
+| Tokens in / out | 119 / 79 | 279 / 78 |
+| Cost per grade | $0.000234 | $0.000278 (+19%, still ~$0.28 per 1,000) |
+
+- The "never gives a 3" problem is gone: professor-3 answers in tune now get 3 in 5 of 6 cases (only a10 still 3→4).
+- Bias went to zero: no longer systematically generous.
+- The remaining 3 big misses on tune are: a21 and a08 (suspect professor labels) and a04 (prompt injection, still 4).
+  Excluding the 2 suspect labels, only a04 is a 2+ miss on tune.
+- Remaining small misses: a03 and a27 (professor 1 → AI 0, "wrong but on-topic"), a10 (3 → 4).
+- Why kappa barely moved: quadratic kappa weights a 4-point miss (a21: 4 vs 0) 16x a 1-point miss, so the few big
+  misses (mostly label problems + injection) dominate it on 30 answers. Exact match and bias show the real change.
+- Latency: median 8.3 s, p95 61 s in this run. Not caused by the prompt (only +160 tokens): Gemini was overloaded
+  (503s earlier) and the SDK retries silently. Latency on the free tier is noisy; report it with that caveat.
+- Single run; baseline shows ±3 points of run-to-run noise on exact match, so the +32 point jump is far above noise.
