@@ -1,0 +1,17 @@
+[
+  {
+    "id": "q1",
+    "text": "Why is looking up a key in a hash table usually fast, and when does it get slow?",
+    "rubricSummary": "Hashing gives the location directly. Collisions slow it down."
+  },
+  {
+    "id": "q2",
+    "text": "When would you pick a linked list over an array? Give one real reason.",
+    "rubricSummary": "Cheap inserts and deletes."
+  },
+  {
+    "id": "q3",
+    "text": "What happens when a recursive function has no base case, and how do you fix it?",
+    "rubricSummary": "Stack overflow. Add a base case."
+  }
+]
