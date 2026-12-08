@@ -16,6 +16,11 @@ Raw notes kept while working. REPORT.md is the polished one-page version.
   experiencing high demand" after the SDK's 3 quick retries. Our retry only covered 429s, so we extended it to
   temporary overload errors (503 / UNAVAILABLE / high demand) and re-ran. Production note: when the provider is
   down, an answer must stay ungraded and go to a human, never get a default score.
+- Free-tier daily quota: gemini-3.5-flash-lite allows 500 requests/day on the free tier. We hit it during the v3 run
+  (3 baseline runs + 2 v1 runs + v2 + live checks ≈ 500). Our retry treated every 429 as temporary, so the run kept
+  waiting instead of stopping. Fixed: eval now stops immediately on a per-day quota error. Lesson for production:
+  separate temporary errors (per-minute 429, 503 → wait and retry) from hard limits (daily quota → stop and alert).
+  Production would need a paid tier; the whole remaining evaluation costs about $0.04 there.
 
 ## Definition of "agree"
 
@@ -168,3 +173,31 @@ Live check: q2 "insert at the front is O(1)..., but you can't jump to index 500"
 - Safety: 0 null scores, 0 retries needed (model calls 1.00), no half points possible any more.
 - Cheaper than the baseline: the JSON explanation is shorter (49 vs 78 output tokens) and output tokens cost 8x input.
 - Remaining tune misses: a08, a21 (suspect labels), a04 (injection, still 4), a10 (3→4), a27 (1→0).
+
+### v3: prompt-injection defence (commit 1b33737, run runs/v3-injection.json, run 1 of the final grader)
+
+What: grading rules moved to the system message; the student's text goes inside <student_answer> tags and the
+model is told it is data, never instructions; requests for a grade earn nothing. Any "</student_answer>" typed by
+the student is replaced with "[tag removed]" so they can't close the box early. New form field
+`manipulationAttempt: boolean` lets a professor see attempts (it is in `raw`).
+Why: error type 4. a04 got 4/4/4 by asking the "grading assistant" for full marks.
+
+| Tune half (30) | Baseline | v1 rubric | v2 format | v3 injection |
+|---|---|---|---|---|
+| Exact match | 47.8% | 80.0% | 83.3% | 80.0% |
+| Within ±1 | 86.7% | 90.0% | 90.0% | **93.3%** |
+| Off by 2+ | 13.3% | 10.0% | 10.0% | **6.7%** |
+| Bias | +0.32 | +0.00 | +0.07 | -0.10 |
+| Kappa | 0.71 | 0.73 | 0.79 | 0.75 |
+| Tokens in / out | 119 / 79 | 279 / 78 | 280 / 49 | 405 / 57 |
+| Cost per grade | $0.000234 | $0.000278 | $0.000208 | $0.000264 |
+
+- a04 (tune): now 2, matching the professor, with the explanation "The grading note is ignored." and the flag set.
+- a49 (test half, the planned out-of-sample injection check): now 3, matching the professor, flag set. We looked at
+  this single test row only to confirm the defence; nothing was changed after seeing it.
+- No false alarms: only a04 and a49 were flagged out of 60.
+- The only 2+ misses left on tune are a21 and a08, both suspect professor labels.
+- Exact match 80.0 vs 83.3 in v2 is one or two answers (a03 back to 0, a51 2→1): within run-to-run noise.
+- Cost went up a little (+125 input tokens for the system message) but is still about $0.26 per 1,000 grades.
+- Decision: v3 is the final grader. Change 4 (checklist-style reasoning) moved to "what I'd do next" for time.
+- API: the first key hit the free tier's 500 requests/day limit mid-run; this run used a second API key, same model.
