@@ -9,7 +9,8 @@
     "eval": "tsx src/eval.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",    
-    "metrics": "tsx src/metrics.ts"
+    "metrics": "tsx src/metrics.ts",
+    "split": "tsx src/make-split.ts"
   },
   "engines": {
     "node": ">=20"

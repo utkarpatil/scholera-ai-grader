@@ -24,12 +24,21 @@ type Run = { name: string; model: string; commit: string; rows: Row[] };
 
 const args = process.argv.slice(2);
 const showErrors = args.includes("--errors");
-const files = args.filter((a) => !a.startsWith("--"));
-if (files.length === 0) {
-  console.log("Usage: npm run metrics -- runs/<file>.json [more files] [--errors]");
+const setIndex = args.indexOf("--set");
+const set = setIndex >= 0 ? args[setIndex + 1] : "all"; // "tune", "test" or "all"
+const files = args.filter((a, i) => !a.startsWith("--") && i !== setIndex + 1);
+if (files.length === 0 || !["tune", "test", "all"].includes(set)) {
+  console.log("Usage: npm run metrics -- runs/<file>.json [more files] [--set tune|test] [--errors]");
   process.exit(1);
 }
-const runs: Run[] = files.map((f) => JSON.parse(readFileSync(f, "utf8")));
+
+// Keep only the answers in the chosen half.
+const keep: Set<string> | null =
+  set === "all" ? null : new Set(JSON.parse(readFileSync("splits/split.json", "utf8"))[set]);
+const runs: Run[] = files.map((f) => {
+  const run: Run = JSON.parse(readFileSync(f, "utf8"));
+  return { ...run, rows: run.rows.filter((r) => !keep || keep.has(r.id)) };
+});
 
 // ---------- the agreement numbers for one run ----------
 
@@ -95,7 +104,7 @@ console.log(`Runs: ${runs.map((r) => r.name).join(", ")}\n`);
 const perRun = runs.map((r) => agreement(r.rows));
 const col = (key: keyof ReturnType<typeof agreement>) => perRun.map((m) => m[key]);
 
-console.log("AGREEMENT WITH THE PROFESSOR (all answers)");
+console.log(`AGREEMENT WITH THE PROFESSOR (${set === "all" ? "all" : set + " set:"} ${runs[0].rows.length} answers)`);
 console.log(`  Exact match        ${range(col("exact"), pct)}`);
 console.log(`  Within ±1          ${range(col("within1"), pct)}`);
 console.log(`  Off by 2 or more   ${range(col("bigMiss"), pct)}`);
